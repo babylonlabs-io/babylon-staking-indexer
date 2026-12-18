@@ -37,24 +37,15 @@ func (db *Database) CalculateActiveStatsAggregated(ctx context.Context) (uint64,
 	}
 	defer cursor.Close(ctx)
 
-	var overallTvl uint64
-	var overallDelegations uint64
-
-	if cursor.Next(ctx) {
-		var result struct {
-			TotalTvl         uint64 `bson:"total_tvl"`
-			TotalDelegations uint64 `bson:"total_delegations"`
-		}
-		if err := cursor.Decode(&result); err != nil {
-			return 0, 0, nil, err
-		}
-		overallTvl = result.TotalTvl
-		overallDelegations = result.TotalDelegations
+	if !cursor.Next(ctx) {
+		return 0, 0, nil, cursor.Err()
 	}
-
-	// If no active delegations, return early
-	if overallDelegations == 0 {
-		return 0, 0, []*FinalityProviderStatsResult{}, nil
+	var result struct {
+		TotalTvl         uint64 `bson:"total_tvl"`
+		TotalDelegations uint64 `bson:"total_delegations"`
+	}
+	if err := cursor.Decode(&result); err != nil {
+		return 0, 0, nil, err
 	}
 
 	// Pipeline to calculate per-FP stats
@@ -111,5 +102,5 @@ func (db *Database) CalculateActiveStatsAggregated(ctx context.Context) (uint64,
 		}
 	}
 
-	return overallTvl, overallDelegations, fpStats, nil
+	return result.TotalTvl, result.TotalDelegations, fpStats, nil
 }

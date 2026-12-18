@@ -168,11 +168,6 @@ func (db *Database) UpdateBTCDelegationState(
 		return fmt.Errorf("qualified previous states array cannot be empty")
 	}
 
-	qualifiedStateStrs := make([]string, len(qualifiedPreviousStates))
-	for i, state := range qualifiedPreviousStates {
-		qualifiedStateStrs[i] = state.String()
-	}
-
 	options := &updateOptions{}
 	for _, opt := range opts {
 		opt(options)
@@ -182,9 +177,16 @@ func (db *Database) UpdateBTCDelegationState(
 		State: newState,
 	}
 
-	filter := bson.M{
-		"_id":   stakingTxHash,
-		"state": bson.M{"$in": qualifiedStateStrs},
+	previous := bson.M{"state": bson.M{"$in": qualifiedPreviousStates}}
+	filter := bson.M{"_id": stakingTxHash}
+	// A confirmed early spend can arrive after the original timelock matures during replay.
+	if newState == types.StateUnbonding && options.btcHeight != nil && options.subState != nil && *options.subState == types.SubStateEarlyUnbonding {
+		filter["$or"] = bson.A{previous, bson.M{"state": types.StateWithdrawable, "sub_state": types.SubStateTimelock}}
+	} else {
+		filter["state"] = previous["state"]
+	}
+	if newState == types.StateWithdrawable && options.subState != nil {
+		filter["sub_state"] = *options.subState
 	}
 
 	updateFields := bson.M{

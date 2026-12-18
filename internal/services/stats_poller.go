@@ -36,14 +36,6 @@ func (s *Service) calculateAndUpdateStats(ctx context.Context) error {
 		return fmt.Errorf("failed to calculate active stats: %w", err)
 	}
 
-	// If no delegations exist, record zeros and skip database writes
-	if overallDelegations == 0 {
-		log.Debug().Msg("No active delegations found - recording zero metrics")
-		metrics.RecordActiveTvl(0)
-		metrics.RecordActiveDelegations(0)
-		return nil
-	}
-
 	log.Debug().
 		Uint64("delegation_count", overallDelegations).
 		Int("fp_count", len(fpStats)).

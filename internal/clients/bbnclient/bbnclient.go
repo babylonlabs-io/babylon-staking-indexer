@@ -11,8 +11,11 @@ import (
 	bbncfg "github.com/babylonlabs-io/babylon/v4/client/config"
 	"github.com/babylonlabs-io/babylon/v4/client/query"
 	btcctypes "github.com/babylonlabs-io/babylon/v4/x/btccheckpoint/types"
+	btclctypes "github.com/babylonlabs-io/babylon/v4/x/btclightclient/types"
 	btcstakingtypes "github.com/babylonlabs-io/babylon/v4/x/btcstaking/types"
+	finalitytypes "github.com/babylonlabs-io/babylon/v4/x/finality/types"
 	ctypes "github.com/cometbft/cometbft/rpc/core/types"
+	"github.com/cosmos/cosmos-sdk/client"
 	"github.com/rs/zerolog/log"
 )
 
@@ -70,6 +73,22 @@ func (c *BBNClient) getStatus(ctx context.Context) (*ctypes.ResultStatus, error)
 	}
 
 	return status, nil
+}
+
+// BTCHeightAfterSunset returns zero while Babylon still processes finality events.
+func (c *BBNClient) BTCHeightAfterSunset(ctx context.Context, bbnHeight uint64) (uint32, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.cfg.Timeout)
+	defer cancel()
+	cc := client.Context{Client: c.queryClient.RPCClient, Height: int64(bbnHeight)}
+	params, err := finalitytypes.NewQueryClient(cc).Params(ctx, &finalitytypes.QueryParamsRequest{})
+	if err != nil || params.Params.MaxActiveFinalityProviders != 0 {
+		return 0, err
+	}
+	tip, err := btclctypes.NewQueryClient(cc).Tip(ctx, &btclctypes.QueryTipRequest{})
+	if err != nil {
+		return 0, err
+	}
+	return tip.Header.GetHeight(), nil
 }
 
 func (c *BBNClient) GetCheckpointParams(ctx context.Context) (*CheckpointParams, error) {

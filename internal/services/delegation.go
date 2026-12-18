@@ -362,49 +362,28 @@ func (s *Service) processBTCDelegationExpiredEvent(
 		return err
 	}
 
-	shouldProcess, err := s.validateBTCDelegationExpiredEvent(ctx, expiredEvent)
-	if err != nil {
+	if expiredEvent.StakingTxHash == "" || expiredEvent.NewState != bbntypes.BTCDelegationStatus_EXPIRED.String() {
+		return fmt.Errorf("invalid BTC delegation expiry for %q with state %q", expiredEvent.StakingTxHash, expiredEvent.NewState)
+	}
+	delegation, err := s.db.GetBTCDelegationByStakingTxHash(ctx, expiredEvent.StakingTxHash)
+	if err != nil || delegation.State != types.StateActive {
 		return err
 	}
-	if !shouldProcess {
-		// Event is valid but should be skipped
-		return nil
-	}
+	return s.expireDelegation(ctx, delegation, db.WithBbnHeight(bbnBlockHeight), db.WithBbnEventType(types.EventBTCDelegationExpired))
+}
 
-	delegation, dbErr := s.db.GetBTCDelegationByStakingTxHash(ctx, expiredEvent.StakingTxHash)
-	if dbErr != nil {
-		return fmt.Errorf("failed to get BTC delegation by staking tx hash: %w", dbErr)
-	}
-
-	// Emit consumer event
+func (s *Service) expireDelegation(ctx context.Context, delegation *model.BTCDelegationDetails, history ...db.UpdateOption) error {
 	if err := s.emitUnbondingDelegationEvent(ctx, delegation); err != nil {
 		return err
 	}
-
-	subState := types.SubStateTimelock
-
-	// Save timelock expire
-	if err := s.db.SaveNewTimeLockExpire(
-		ctx,
-		delegation.StakingTxHashHex,
-		delegation.EndHeight,
-		subState,
-	); err != nil {
-		return fmt.Errorf("failed to save timelock expire: %w", err)
+	hash := delegation.StakingTxHashHex
+	if err := s.db.SaveNewTimeLockExpire(ctx, hash, delegation.EndHeight, types.SubStateTimelock); err != nil {
+		return fmt.Errorf("failed to save timelock for %s: %w", hash, err)
 	}
-
-	// Update delegation state
-	if err := s.db.UpdateBTCDelegationState(
-		ctx,
-		delegation.StakingTxHashHex,
-		types.QualifiedStatesForExpired(),
-		types.StateUnbonding,
-		db.WithSubState(subState),
-		db.WithBbnHeight(bbnBlockHeight),
-		db.WithBbnEventType(types.EventBTCDelegationExpired),
-	); err != nil {
-		return fmt.Errorf("failed to update BTC delegation state: %w", err)
+	err := s.db.UpdateBTCDelegationState(ctx, hash, types.QualifiedStatesForExpired(), types.StateUnbonding,
+		append(history, db.WithSubState(types.SubStateTimelock))...)
+	if db.IsNotFoundError(err) {
+		return nil
 	}
-
-	return nil
+	return err
 }

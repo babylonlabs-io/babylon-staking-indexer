@@ -17,7 +17,7 @@ func (db *Database) SaveNewTimeLockExpire(
 	subState types.DelegationSubState,
 ) error {
 	tlDoc := model.NewTimeLockDocument(stakingTxHashHex, expireHeight, subState)
-	_, err := db.collection(model.TimeLockCollection).InsertOne(ctx, tlDoc)
+	_, err := db.collection(model.TimeLockCollection).UpdateOne(ctx, tlDoc, bson.M{"$setOnInsert": tlDoc}, options.Update().SetUpsert(true))
 	return err
 }
 
@@ -41,19 +41,33 @@ func (db *Database) FindExpiredDelegations(ctx context.Context, btcTipHeight, li
 	return delegations, nil
 }
 
-func (db *Database) DeleteExpiredDelegation(ctx context.Context, stakingTxHashHex string) error {
-	client := db.collection(model.TimeLockCollection)
-	filter := bson.M{"staking_tx_hash_hex": stakingTxHashHex}
-
-	result, err := client.DeleteOne(ctx, filter)
+func (db *Database) DeleteExpiredDelegation(ctx context.Context, timer model.TimeLockDocument) error {
+	result, err := db.collection(model.TimeLockCollection).DeleteOne(ctx, timer)
 	if err != nil {
-		return fmt.Errorf("failed to delete expired delegation with stakingTxHashHex %v: %w", stakingTxHashHex, err)
+		return err
 	}
-
-	// Check if any document was deleted
 	if result.DeletedCount == 0 {
-		return fmt.Errorf("no expired delegation found with stakingTxHashHex %v", stakingTxHashHex)
+		return fmt.Errorf("no expired delegation found with stakingTxHashHex %v", timer.StakingTxHashHex)
 	}
-
 	return nil
+}
+
+func (db *Database) FindExpiringDelegations(ctx context.Context, btcHeight uint32, limit uint64) ([]model.BTCDelegationDetails, error) {
+	expiry := bson.M{"$subtract": bson.A{"$end_height", "$unbonding_time"}}
+	filter := bson.M{
+		"state":        types.StateActive,
+		"start_height": bson.M{"$gt": 0},
+		"$expr": bson.M{"$and": bson.A{
+			bson.M{"$gt": bson.A{expiry, "$start_height"}},
+			bson.M{"$lte": bson.A{expiry, btcHeight}},
+		}},
+	}
+	cursor, err := db.collection(model.BTCDelegationDetailsCollection).Find(ctx, filter, options.Find().SetLimit(int64(limit)))
+	if err != nil {
+		return nil, err
+	}
+	defer cursor.Close(ctx)
+	var stakes []model.BTCDelegationDetails
+	err = cursor.All(ctx, &stakes)
+	return stakes, err
 }
