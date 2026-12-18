@@ -34,6 +34,12 @@ func (b *bbnClientWithMetrics) GetStakingParams(ctx context.Context, minVersion 
 	})
 }
 
+func (b *bbnClientWithMetrics) GetLatestBlockNumber(ctx context.Context) (int64, error) {
+	return runBbnClientMethodWithMetrics("GetLatestBlockNumber", func() (int64, error) {
+		return b.bbn.GetLatestBlockNumber(ctx)
+	})
+}
+
 func (b *bbnClientWithMetrics) BTCHeightAfterSunset(ctx context.Context, bbnHeight uint64) (uint32, error) {
 	return runBbnClientMethodWithMetrics("BTCHeightAfterSunset", func() (uint32, error) {
 		return b.bbn.BTCHeightAfterSunset(ctx, bbnHeight)

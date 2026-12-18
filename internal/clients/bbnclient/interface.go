@@ -13,6 +13,7 @@ type BbnInterface interface {
 	// GetStakingParams returns all staking parameters starting from the given version (inclusive)
 	GetStakingParams(ctx context.Context, minVersion uint32) (map[uint32]*StakingParams, error)
 	GetAllStakingParams(ctx context.Context) (map[uint32]*StakingParams, error)
+	GetLatestBlockNumber(ctx context.Context) (int64, error)
 	BTCHeightAfterSunset(ctx context.Context, bbnHeight uint64) (uint32, error)
 	GetChainID(ctx context.Context) (string, error)
 	GetBlock(ctx context.Context, blockHeight *int64) (*ctypes.ResultBlock, error)
