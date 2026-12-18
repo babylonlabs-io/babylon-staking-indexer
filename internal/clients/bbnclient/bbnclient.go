@@ -8,11 +8,15 @@ import (
 
 	"github.com/avast/retry-go/v4"
 	"github.com/babylonlabs-io/babylon-staking-indexer/internal/config"
-	bbncfg "github.com/babylonlabs-io/babylon/v4/client/config"
 	"github.com/babylonlabs-io/babylon/v4/client/query"
 	btcctypes "github.com/babylonlabs-io/babylon/v4/x/btccheckpoint/types"
+	btclctypes "github.com/babylonlabs-io/babylon/v4/x/btclightclient/types"
 	btcstakingtypes "github.com/babylonlabs-io/babylon/v4/x/btcstaking/types"
+	finalitytypes "github.com/babylonlabs-io/babylon/v4/x/finality/types"
+	rpchttp "github.com/cometbft/cometbft/rpc/client/http"
 	ctypes "github.com/cometbft/cometbft/rpc/core/types"
+	jsonrpc "github.com/cometbft/cometbft/rpc/jsonrpc/client"
+	"github.com/cosmos/cosmos-sdk/client"
 	"github.com/rs/zerolog/log"
 )
 
@@ -22,54 +26,44 @@ type BBNClient struct {
 }
 
 func NewBBNClient(cfg *config.BBNConfig) (BbnInterface, error) {
-	bbnQueryCfg := &bbncfg.BabylonQueryConfig{
-		RPCAddr: cfg.RPCAddr,
-		Timeout: cfg.Timeout,
-	}
-
-	queryClient, err := query.New(bbnQueryCfg)
+	httpClient, err := jsonrpc.DefaultHTTPClient(cfg.RPCAddr)
 	if err != nil {
 		return nil, err
 	}
-	return &BBNClient{
-		queryClient: queryClient,
-		cfg:         cfg,
-	}, nil
+	httpClient.Timeout = cfg.Timeout
+	rpc, err := rpchttp.NewWithClient(cfg.RPCAddr, "/websocket", httpClient)
+	if err != nil {
+		return nil, err
+	}
+	queryClient, err := query.NewWithClient(rpc, cfg.Timeout)
+	if err != nil {
+		return nil, err
+	}
+	return &BBNClient{queryClient: queryClient, cfg: cfg}, nil
 }
 
 func (c *BBNClient) GetChainID(ctx context.Context) (string, error) {
-	status, err := c.getStatus(ctx)
+	status, err := clientCallWithRetry(ctx, func() (*ctypes.ResultStatus, error) {
+		return c.queryClient.RPCClient.Status(ctx)
+	}, c.cfg)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("failed to get status: %w", err)
 	}
-
 	return status.NodeInfo.Network, nil
 }
 
-func (c *BBNClient) GetLatestBlockNumber(ctx context.Context) (int64, error) {
-	status, err := c.getStatus(ctx)
+// BTCHeightAfterSunset returns zero while Babylon still processes finality events.
+func (c *BBNClient) BTCHeightAfterSunset(ctx context.Context, bbnHeight uint64) (uint32, error) {
+	cc := client.Context{Client: c.queryClient.RPCClient, Height: int64(bbnHeight)}
+	params, err := finalitytypes.NewQueryClient(cc).Params(ctx, &finalitytypes.QueryParamsRequest{})
+	if err != nil || params.Params.MaxActiveFinalityProviders != 0 {
+		return 0, err
+	}
+	tip, err := btclctypes.NewQueryClient(cc).Tip(ctx, &btclctypes.QueryTipRequest{})
 	if err != nil {
 		return 0, err
 	}
-
-	return status.SyncInfo.LatestBlockHeight, nil
-}
-
-func (c *BBNClient) getStatus(ctx context.Context) (*ctypes.ResultStatus, error) {
-	callForStatus := func() (*ctypes.ResultStatus, error) {
-		status, err := c.queryClient.RPCClient.Status(ctx)
-		if err != nil {
-			return nil, err
-		}
-		return status, nil
-	}
-
-	status, err := clientCallWithRetry(ctx, callForStatus, c.cfg)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get status: %w", err)
-	}
-
-	return status, nil
+	return tip.Header.GetHeight(), nil
 }
 
 func (c *BBNClient) GetCheckpointParams(ctx context.Context) (*CheckpointParams, error) {

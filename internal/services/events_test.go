@@ -13,12 +13,14 @@ import (
 
 	"github.com/avast/retry-go/v4"
 	"github.com/babylonlabs-io/babylon-staking-indexer/internal/config"
+	"github.com/babylonlabs-io/babylon-staking-indexer/internal/db"
 	"github.com/babylonlabs-io/babylon-staking-indexer/internal/db/model"
 	"github.com/babylonlabs-io/babylon-staking-indexer/internal/observability/metrics"
 	"github.com/babylonlabs-io/babylon-staking-indexer/internal/types"
 	"github.com/babylonlabs-io/babylon-staking-indexer/internal/utils"
 	"github.com/babylonlabs-io/babylon-staking-indexer/pkg"
 	"github.com/babylonlabs-io/babylon-staking-indexer/tests/mocks"
+	bbntypes "github.com/babylonlabs-io/babylon/v4/x/btcstaking/types"
 	"github.com/babylonlabs-io/staking-queue-client/client"
 	"github.com/btcsuite/btcd/chaincfg/chainhash"
 	"github.com/btcsuite/btcd/wire"
@@ -92,6 +94,52 @@ func TestProcessEvent(t *testing.T) {
 		err := srv.processEvent(ctx, event, 0)
 		require.ErrorAs(t, err, &retry.Error{})
 	})
+}
+
+func TestSunsetExpiry(t *testing.T) {
+	ctx := t.Context()
+	defer resetDatabase(t)
+	metrics.Init(0)
+	_, err := mongoDB.Collection(model.BTCDelegationDetailsCollection).InsertMany(ctx, loadDbTestdata(t, "btc_delegation_details.json"))
+	require.NoError(t, err)
+	stakes, err := testDB.GetBTCDelegationsByStates(ctx, types.QualifiedStatesForExpired())
+	require.NoError(t, err)
+	sort.Slice(stakes, func(i, j int) bool { return stakes[i].EndHeight < stakes[j].EndHeight })
+	first := stakes[0]
+	expiry := first.EndHeight - first.UnbondingTime
+	queue := mocks.NewEventConsumer(t)
+	queue.On("PushUnbondingStakingEvent", ctx, mock.Anything).Return(nil).Once()
+	srv := NewService(&config.Config{Poller: config.PollerConfig{ExpiredDelegationsLimit: 1}}, testDB, nil, nil, nil, queue)
+	require.NoError(t, srv.expireActiveDelegations(ctx, expiry-1))
+	queue.AssertNotCalled(t, "PushUnbondingStakingEvent", ctx, mock.Anything)
+	require.NoError(t, srv.expireActiveDelegations(ctx, expiry))
+	require.NoError(t, srv.expireActiveDelegations(ctx, expiry))
+	event, err := sdk.TypedEventToEvent(&bbntypes.EventBTCDelegationExpired{
+		StakingTxHash: first.StakingTxHashHex, NewState: bbntypes.BTCDelegationStatus_EXPIRED.String(),
+	})
+	require.NoError(t, err)
+	require.NoError(t, srv.processBTCDelegationExpiredEvent(ctx, abcitypes.Event(event), 0))
+	require.NoError(t, srv.processTimelocks(ctx, uint64(first.EndHeight-1)))
+	stake, err := testDB.GetBTCDelegationByStakingTxHash(ctx, first.StakingTxHashHex)
+	require.NoError(t, err)
+	require.Equal(t, types.StateUnbonding, stake.State)
+	require.Equal(t, types.SubStateTimelock, stake.SubState)
+	require.Equal(t, expiry, stake.StateHistory[len(first.StateHistory)].BtcHeight)
+	require.NoError(t, srv.processTimelocks(ctx, uint64(first.EndHeight)))
+	stake, err = testDB.GetBTCDelegationByStakingTxHash(ctx, first.StakingTxHashHex)
+	require.NoError(t, err)
+	require.Equal(t, types.StateWithdrawable, stake.State)
+	require.Equal(t, types.SubStateTimelock, stake.SubState)
+	require.Len(t, stake.StateHistory, len(first.StateHistory)+2)
+
+	require.NoError(t, testDB.UpdateBTCDelegationState(ctx, first.StakingTxHashHex, types.QualifiedStatesForUnbondedEarly(),
+		types.StateUnbonding, db.WithBtcHeight(expiry-1), db.WithSubState(types.SubStateEarlyUnbonding)))
+	require.NoError(t, testDB.SaveNewTimeLockExpire(ctx, first.StakingTxHashHex, first.EndHeight, types.SubStateTimelock))
+	require.NoError(t, srv.processTimelocks(ctx, uint64(first.EndHeight)))
+	stake, err = testDB.GetBTCDelegationByStakingTxHash(ctx, first.StakingTxHashHex)
+	require.NoError(t, err)
+	require.Equal(t, types.SubStateEarlyUnbonding, stake.SubState)
+	require.Equal(t, types.StateUnbonding, stake.State)
 }
 
 func Test_DelegationExpansion(t *testing.T) {

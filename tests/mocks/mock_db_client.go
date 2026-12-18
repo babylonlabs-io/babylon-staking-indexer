@@ -21,17 +21,35 @@ type DbInterface struct {
 	mock.Mock
 }
 
-// DeleteExpiredDelegation provides a mock function with given fields: ctx, stakingTxHashHex
-func (_m *DbInterface) DeleteExpiredDelegation(ctx context.Context, stakingTxHashHex string) error {
-	ret := _m.Called(ctx, stakingTxHashHex)
+// DeactivateFinalityProviders provides a mock function with given fields: ctx
+func (_m *DbInterface) DeactivateFinalityProviders(ctx context.Context) error {
+	ret := _m.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DeactivateFinalityProviders")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context) error); ok {
+		r0 = rf(ctx)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// DeleteExpiredDelegation provides a mock function with given fields: ctx, timer
+func (_m *DbInterface) DeleteExpiredDelegation(ctx context.Context, timer model.TimeLockDocument) error {
+	ret := _m.Called(ctx, timer)
 
 	if len(ret) == 0 {
 		panic("no return value specified for DeleteExpiredDelegation")
 	}
 
 	var r0 error
-	if rf, ok := ret.Get(0).(func(context.Context, string) error); ok {
-		r0 = rf(ctx, stakingTxHashHex)
+	if rf, ok := ret.Get(0).(func(context.Context, model.TimeLockDocument) error); ok {
+		r0 = rf(ctx, timer)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -69,29 +87,29 @@ func (_m *DbInterface) FindExpiredDelegations(ctx context.Context, btcTipHeight 
 	return r0, r1
 }
 
-// GetAllFinalityProviders provides a mock function with given fields: ctx
-func (_m *DbInterface) GetAllFinalityProviders(ctx context.Context) ([]*model.FinalityProviderDetails, error) {
-	ret := _m.Called(ctx)
+// FindExpiringDelegations provides a mock function with given fields: ctx, btcHeight, limit
+func (_m *DbInterface) FindExpiringDelegations(ctx context.Context, btcHeight uint32, limit uint64) ([]model.BTCDelegationDetails, error) {
+	ret := _m.Called(ctx, btcHeight, limit)
 
 	if len(ret) == 0 {
-		panic("no return value specified for GetAllFinalityProviders")
+		panic("no return value specified for FindExpiringDelegations")
 	}
 
-	var r0 []*model.FinalityProviderDetails
+	var r0 []model.BTCDelegationDetails
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context) ([]*model.FinalityProviderDetails, error)); ok {
-		return rf(ctx)
+	if rf, ok := ret.Get(0).(func(context.Context, uint32, uint64) ([]model.BTCDelegationDetails, error)); ok {
+		return rf(ctx, btcHeight, limit)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context) []*model.FinalityProviderDetails); ok {
-		r0 = rf(ctx)
+	if rf, ok := ret.Get(0).(func(context.Context, uint32, uint64) []model.BTCDelegationDetails); ok {
+		r0 = rf(ctx, btcHeight, limit)
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]*model.FinalityProviderDetails)
+			r0 = ret.Get(0).([]model.BTCDelegationDetails)
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context) error); ok {
-		r1 = rf(ctx)
+	if rf, ok := ret.Get(1).(func(context.Context, uint32, uint64) error); ok {
+		r1 = rf(ctx, btcHeight, limit)
 	} else {
 		r1 = ret.Error(1)
 	}
