@@ -100,42 +100,66 @@ func TestSunsetExpiry(t *testing.T) {
 	ctx := t.Context()
 	defer resetDatabase(t)
 	metrics.Init(0)
+
 	_, err := mongoDB.Collection(model.BTCDelegationDetailsCollection).InsertMany(ctx, loadDbTestdata(t, "btc_delegation_details.json"))
 	require.NoError(t, err)
+
 	stakes, err := testDB.GetBTCDelegationsByStates(ctx, types.QualifiedStatesForExpired())
 	require.NoError(t, err)
+
 	sort.Slice(stakes, func(i, j int) bool { return stakes[i].EndHeight < stakes[j].EndHeight })
 	first := stakes[0]
 	expiry := first.EndHeight - first.UnbondingTime
 	queue := mocks.NewEventConsumer(t)
 	queue.On("PushUnbondingStakingEvent", ctx, mock.Anything).Return(nil).Once()
 	srv := NewService(&config.Config{Poller: config.PollerConfig{ExpiredDelegationsLimit: 1}}, testDB, nil, nil, nil, queue)
-	require.NoError(t, srv.expireActiveDelegations(ctx, expiry-1))
+
+	err = srv.expireActiveDelegations(ctx, expiry-1)
+	require.NoError(t, err)
 	queue.AssertNotCalled(t, "PushUnbondingStakingEvent", ctx, mock.Anything)
-	require.NoError(t, srv.expireActiveDelegations(ctx, expiry))
-	require.NoError(t, srv.expireActiveDelegations(ctx, expiry))
+
+	err = srv.expireActiveDelegations(ctx, expiry)
+	require.NoError(t, err)
+
+	err = srv.expireActiveDelegations(ctx, expiry)
+	require.NoError(t, err)
+
 	event, err := sdk.TypedEventToEvent(&bbntypes.EventBTCDelegationExpired{
 		StakingTxHash: first.StakingTxHashHex, NewState: bbntypes.BTCDelegationStatus_EXPIRED.String(),
 	})
 	require.NoError(t, err)
-	require.NoError(t, srv.processBTCDelegationExpiredEvent(ctx, abcitypes.Event(event), 0))
-	require.NoError(t, srv.processTimelocks(ctx, uint64(first.EndHeight-1)))
+
+	err = srv.processBTCDelegationExpiredEvent(ctx, abcitypes.Event(event), 0)
+	require.NoError(t, err)
+
+	err = srv.processTimelocks(ctx, uint64(first.EndHeight-1))
+	require.NoError(t, err)
+
 	stake, err := testDB.GetBTCDelegationByStakingTxHash(ctx, first.StakingTxHashHex)
 	require.NoError(t, err)
 	require.Equal(t, types.StateUnbonding, stake.State)
 	require.Equal(t, types.SubStateTimelock, stake.SubState)
 	require.Equal(t, expiry, stake.StateHistory[len(first.StateHistory)].BtcHeight)
-	require.NoError(t, srv.processTimelocks(ctx, uint64(first.EndHeight)))
+
+	err = srv.processTimelocks(ctx, uint64(first.EndHeight))
+	require.NoError(t, err)
+
 	stake, err = testDB.GetBTCDelegationByStakingTxHash(ctx, first.StakingTxHashHex)
 	require.NoError(t, err)
 	require.Equal(t, types.StateWithdrawable, stake.State)
 	require.Equal(t, types.SubStateTimelock, stake.SubState)
 	require.Len(t, stake.StateHistory, len(first.StateHistory)+2)
 
-	require.NoError(t, testDB.UpdateBTCDelegationState(ctx, first.StakingTxHashHex, types.QualifiedStatesForUnbondedEarly(),
-		types.StateUnbonding, db.WithBtcHeight(expiry-1), db.WithSubState(types.SubStateEarlyUnbonding)))
-	require.NoError(t, testDB.SaveNewTimeLockExpire(ctx, first.StakingTxHashHex, first.EndHeight, types.SubStateTimelock))
-	require.NoError(t, srv.processTimelocks(ctx, uint64(first.EndHeight)))
+	err = testDB.UpdateBTCDelegationState(ctx, first.StakingTxHashHex, types.QualifiedStatesForUnbondedEarly(),
+		types.StateUnbonding, db.WithBtcHeight(expiry-1), db.WithSubState(types.SubStateEarlyUnbonding))
+	require.NoError(t, err)
+
+	err = testDB.SaveNewTimeLockExpire(ctx, first.StakingTxHashHex, first.EndHeight, types.SubStateTimelock)
+	require.NoError(t, err)
+
+	err = srv.processTimelocks(ctx, uint64(first.EndHeight))
+	require.NoError(t, err)
+
 	stake, err = testDB.GetBTCDelegationByStakingTxHash(ctx, first.StakingTxHashHex)
 	require.NoError(t, err)
 	require.Equal(t, types.SubStateEarlyUnbonding, stake.SubState)

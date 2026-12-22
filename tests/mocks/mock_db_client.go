@@ -21,6 +21,50 @@ type DbInterface struct {
 	mock.Mock
 }
 
+// CalculateActiveStatsAggregated provides a mock function with given fields: ctx
+func (_m *DbInterface) CalculateActiveStatsAggregated(ctx context.Context) (uint64, uint64, []*db.FinalityProviderStatsResult, error) {
+	ret := _m.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CalculateActiveStatsAggregated")
+	}
+
+	var r0 uint64
+	var r1 uint64
+	var r2 []*db.FinalityProviderStatsResult
+	var r3 error
+	if rf, ok := ret.Get(0).(func(context.Context) (uint64, uint64, []*db.FinalityProviderStatsResult, error)); ok {
+		return rf(ctx)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context) uint64); ok {
+		r0 = rf(ctx)
+	} else {
+		r0 = ret.Get(0).(uint64)
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context) uint64); ok {
+		r1 = rf(ctx)
+	} else {
+		r1 = ret.Get(1).(uint64)
+	}
+
+	if rf, ok := ret.Get(2).(func(context.Context) []*db.FinalityProviderStatsResult); ok {
+		r2 = rf(ctx)
+	} else {
+		if ret.Get(2) != nil {
+			r2 = ret.Get(2).([]*db.FinalityProviderStatsResult)
+		}
+	}
+
+	if rf, ok := ret.Get(3).(func(context.Context) error); ok {
+		r3 = rf(ctx)
+	} else {
+		r3 = ret.Error(3)
+	}
+
+	return r0, r1, r2, r3
+}
+
 // DeactivateFinalityProviders provides a mock function with given fields: ctx
 func (_m *DbInterface) DeactivateFinalityProviders(ctx context.Context) error {
 	ret := _m.Called(ctx)
@@ -110,6 +154,36 @@ func (_m *DbInterface) FindExpiringDelegations(ctx context.Context, btcHeight ui
 
 	if rf, ok := ret.Get(1).(func(context.Context, uint32, uint64) error); ok {
 		r1 = rf(ctx, btcHeight, limit)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// GetAllFinalityProviders provides a mock function with given fields: ctx
+func (_m *DbInterface) GetAllFinalityProviders(ctx context.Context) ([]*model.FinalityProviderDetails, error) {
+	ret := _m.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetAllFinalityProviders")
+	}
+
+	var r0 []*model.FinalityProviderDetails
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context) ([]*model.FinalityProviderDetails, error)); ok {
+		return rf(ctx)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context) []*model.FinalityProviderDetails); ok {
+		r0 = rf(ctx)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]*model.FinalityProviderDetails)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = rf(ctx)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -608,6 +682,24 @@ func (_m *DbInterface) UpdateLastProcessedBbnHeight(ctx context.Context, height 
 	return r0
 }
 
+// UpsertFinalityProviderStats provides a mock function with given fields: ctx, fpBtcPkHex, activeTvl, activeDelegations
+func (_m *DbInterface) UpsertFinalityProviderStats(ctx context.Context, fpBtcPkHex string, activeTvl uint64, activeDelegations uint64) error {
+	ret := _m.Called(ctx, fpBtcPkHex, activeTvl, activeDelegations)
+
+	if len(ret) == 0 {
+		panic("no return value specified for UpsertFinalityProviderStats")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, uint64, uint64) error); ok {
+		r0 = rf(ctx, fpBtcPkHex, activeTvl, activeDelegations)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
 // UpsertNetworkInfo provides a mock function with given fields: ctx, networkInfo
 func (_m *DbInterface) UpsertNetworkInfo(ctx context.Context, networkInfo *model.NetworkInfo) error {
 	ret := _m.Called(ctx, networkInfo)
@@ -619,6 +711,42 @@ func (_m *DbInterface) UpsertNetworkInfo(ctx context.Context, networkInfo *model
 	var r0 error
 	if rf, ok := ret.Get(0).(func(context.Context, *model.NetworkInfo) error); ok {
 		r0 = rf(ctx, networkInfo)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// UpsertOverallStats provides a mock function with given fields: ctx, activeTvl, activeDelegations
+func (_m *DbInterface) UpsertOverallStats(ctx context.Context, activeTvl uint64, activeDelegations uint64) error {
+	ret := _m.Called(ctx, activeTvl, activeDelegations)
+
+	if len(ret) == 0 {
+		panic("no return value specified for UpsertOverallStats")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, uint64, uint64) error); ok {
+		r0 = rf(ctx, activeTvl, activeDelegations)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// ZeroOutInactiveFinalityProviderStats provides a mock function with given fields: ctx, activeFpBtcPkHex
+func (_m *DbInterface) ZeroOutInactiveFinalityProviderStats(ctx context.Context, activeFpBtcPkHex []string) error {
+	ret := _m.Called(ctx, activeFpBtcPkHex)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ZeroOutInactiveFinalityProviderStats")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, []string) error); ok {
+		r0 = rf(ctx, activeFpBtcPkHex)
 	} else {
 		r0 = ret.Error(0)
 	}

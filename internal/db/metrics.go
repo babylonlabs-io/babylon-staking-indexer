@@ -185,6 +185,17 @@ func (d *DbWithMetrics) GetDelegationsWithEmptyStakerAddress(ctx context.Context
 	return d.db.GetDelegationsWithEmptyStakerAddress(ctx)
 }
 
+func (d *DbWithMetrics) GetAllFinalityProviders(
+	ctx context.Context,
+) (result []*model.FinalityProviderDetails, err error) {
+	//nolint:errcheck
+	d.run("GetAllFinalityProviders", func() error {
+		result, err = d.db.GetAllFinalityProviders(ctx)
+		return err
+	})
+	return result, err
+}
+
 func (d *DbWithMetrics) DeactivateFinalityProviders(ctx context.Context) error {
 	return d.run("DeactivateFinalityProviders", func() error {
 		return d.db.DeactivateFinalityProviders(ctx)

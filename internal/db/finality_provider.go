@@ -124,6 +124,28 @@ func (db *Database) GetFinalityProviderByBtcPk(
 	return &fpDoc, nil
 }
 
+// GetAllFinalityProviders retrieves all finality providers from the database.
+// Note: MongoDB has a 16MB limit on document size for cursor results.
+// If the total size of all finality providers exceeds this limit,
+// the operation will fail.
+func (db *Database) GetAllFinalityProviders(
+	ctx context.Context,
+) ([]*model.FinalityProviderDetails, error) {
+	cursor, err := db.collection(model.FinalityProviderDetailsCollection).
+		Find(ctx, bson.M{})
+	if err != nil {
+		return nil, err
+	}
+	defer cursor.Close(ctx)
+
+	var finalityProviders []*model.FinalityProviderDetails
+	if err = cursor.All(ctx, &finalityProviders); err != nil {
+		return nil, err
+	}
+
+	return finalityProviders, nil
+}
+
 func (db *Database) DeactivateFinalityProviders(ctx context.Context) error {
 	_, err := db.collection(model.FinalityProviderDetailsCollection).UpdateMany(ctx,
 		bson.M{"state": bbntypes.FinalityProviderStatus_FINALITY_PROVIDER_STATUS_ACTIVE.String()},

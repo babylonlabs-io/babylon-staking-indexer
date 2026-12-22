@@ -69,12 +69,18 @@ func TestTimeLock(t *testing.T) {
 			DelegationSubState: types.SubStateTimelock,
 		}
 		defer resetDatabase(t)
+
 		early := doc
 		early.DelegationSubState = types.SubStateEarlyUnbonding
+
 		for _, timer := range []model.TimeLockDocument{early, doc, doc} {
-			require.NoError(t, testDB.SaveNewTimeLockExpire(ctx, timer.StakingTxHashHex, timer.ExpireHeight, timer.DelegationSubState))
+			err = testDB.SaveNewTimeLockExpire(ctx, timer.StakingTxHashHex, timer.ExpireHeight, timer.DelegationSubState)
+			require.NoError(t, err)
 		}
-		require.NoError(t, testDB.DeleteExpiredDelegation(ctx, doc))
+
+		err = testDB.DeleteExpiredDelegation(ctx, doc)
+		require.NoError(t, err)
+
 		docs, err := testDB.FindExpiredDelegations(ctx, uint64(doc.ExpireHeight), 10)
 		require.NoError(t, err)
 		require.Equal(t, []model.TimeLockDocument{early}, docs)

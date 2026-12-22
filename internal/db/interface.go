@@ -116,6 +116,14 @@ type DbInterface interface {
 		newState types.DelegationState,
 		opts ...UpdateOption,
 	) error
+	/**
+	 * GetAllFinalityProviders retrieves all finality providers from the database.
+	 * @param ctx The context
+	 * @return The finality providers or an error
+	 */
+	GetAllFinalityProviders(ctx context.Context) (
+		[]*model.FinalityProviderDetails, error,
+	)
 	DeactivateFinalityProviders(ctx context.Context) error
 	FindExpiringDelegations(ctx context.Context, btcHeight uint32, limit uint64) ([]model.BTCDelegationDetails, error)
 	/**
