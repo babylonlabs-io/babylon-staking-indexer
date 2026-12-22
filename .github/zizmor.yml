@@ -1,0 +1,7 @@
+rules:
+  secrets-inherit:
+    ignore:
+      # The called workflow is the reusable Docker pipeline of this organization.
+      # It is pinned to a commit hash.
+      - ci.yml:30
+      - publish.yml:25
