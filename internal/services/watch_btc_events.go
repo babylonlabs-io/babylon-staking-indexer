@@ -201,6 +201,8 @@ func (s *Service) handleSpendingStakingTransaction(
 			db.WithBtcHeight(spendingHeight),
 			db.WithUnbondingBTCTimestamp(unbondingBtcTimestamp),
 			db.WithUnbondingStartHeight(spendingHeight),
+			// During a replay, the timelock can mature before the indexer sees the early spend.
+			db.WithAlsoFrom(types.StateWithdrawable, types.SubStateTimelock),
 		)
 		// handle errors but continue processing in case of NotFoundError.
 		// NotFoundError here typically means the processBTCDelegationUnbondedEarlyEvent

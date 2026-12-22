@@ -30,6 +30,8 @@ type updateOptions struct {
 	unbondingBTCTimestamp   *int64
 	unbondingStartHeight    *uint32
 	bbnEventType            *types.EventType
+	currentSubState         *types.DelegationSubState
+	alsoFrom                bson.M
 }
 
 type slashingTxInfo struct {
@@ -46,6 +48,20 @@ type withdrawalTxInfo struct {
 func WithSubState(subState types.DelegationSubState) UpdateOption {
 	return func(opts *updateOptions) {
 		opts.subState = &subState
+	}
+}
+
+// WithCurrentSubState permits the update only if the delegation has this sub-state.
+func WithCurrentSubState(subState types.DelegationSubState) UpdateOption {
+	return func(opts *updateOptions) {
+		opts.currentSubState = &subState
+	}
+}
+
+// WithAlsoFrom permits the update also from this state and sub-state.
+func WithAlsoFrom(state types.DelegationState, subState types.DelegationSubState) UpdateOption {
+	return func(opts *updateOptions) {
+		opts.alsoFrom = bson.M{"state": state, "sub_state": subState}
 	}
 }
 
@@ -178,16 +194,16 @@ func (db *Database) UpdateBTCDelegationState(
 	}
 
 	previous := bson.M{"state": bson.M{"$in": qualifiedPreviousStates}}
-	filter := bson.M{"_id": stakingTxHash}
-	// A confirmed early spend can arrive after the original timelock matures during replay.
-	if newState == types.StateUnbonding && options.btcHeight != nil && options.subState != nil && *options.subState == types.SubStateEarlyUnbonding {
-		filter["$or"] = bson.A{previous, bson.M{"state": types.StateWithdrawable, "sub_state": types.SubStateTimelock}}
-	} else {
-		filter["state"] = previous["state"]
+	if options.currentSubState != nil {
+		previous["sub_state"] = *options.currentSubState
 	}
-	if newState == types.StateWithdrawable && options.subState != nil {
-		filter["sub_state"] = *options.subState
+
+	allowed := bson.A{previous}
+	if options.alsoFrom != nil {
+		allowed = append(allowed, options.alsoFrom)
 	}
+
+	filter := bson.M{"_id": stakingTxHash, "$or": allowed}
 
 	updateFields := bson.M{
 		"state": newState.String(),

@@ -46,9 +46,11 @@ func (db *Database) DeleteExpiredDelegation(ctx context.Context, timer model.Tim
 	if err != nil {
 		return err
 	}
+
 	if result.DeletedCount == 0 {
 		return fmt.Errorf("no expired delegation found with stakingTxHashHex %v", timer.StakingTxHashHex)
 	}
+
 	return nil
 }
 
@@ -67,6 +69,7 @@ func (db *Database) FindExpiringDelegations(ctx context.Context, btcHeight uint3
 		return nil, err
 	}
 	defer cursor.Close(ctx)
+
 	var stakes []model.BTCDelegationDetails
 	err = cursor.All(ctx, &stakes)
 	return stakes, err

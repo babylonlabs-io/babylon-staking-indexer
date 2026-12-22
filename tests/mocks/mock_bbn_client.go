@@ -19,17 +19,18 @@ type BbnInterface struct {
 	mock.Mock
 }
 
-// BTCHeightAfterSunset provides a mock function with given fields: ctx, bbnHeight
-func (_m *BbnInterface) BTCHeightAfterSunset(ctx context.Context, bbnHeight uint64) (uint32, error) {
+// BTCTipIfSunset provides a mock function with given fields: ctx, bbnHeight
+func (_m *BbnInterface) BTCTipIfSunset(ctx context.Context, bbnHeight uint64) (uint32, bool, error) {
 	ret := _m.Called(ctx, bbnHeight)
 
 	if len(ret) == 0 {
-		panic("no return value specified for BTCHeightAfterSunset")
+		panic("no return value specified for BTCTipIfSunset")
 	}
 
 	var r0 uint32
-	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, uint64) (uint32, error)); ok {
+	var r1 bool
+	var r2 error
+	if rf, ok := ret.Get(0).(func(context.Context, uint64) (uint32, bool, error)); ok {
 		return rf(ctx, bbnHeight)
 	}
 	if rf, ok := ret.Get(0).(func(context.Context, uint64) uint32); ok {
@@ -38,13 +39,19 @@ func (_m *BbnInterface) BTCHeightAfterSunset(ctx context.Context, bbnHeight uint
 		r0 = ret.Get(0).(uint32)
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, uint64) error); ok {
+	if rf, ok := ret.Get(1).(func(context.Context, uint64) bool); ok {
 		r1 = rf(ctx, bbnHeight)
 	} else {
-		r1 = ret.Error(1)
+		r1 = ret.Get(1).(bool)
 	}
 
-	return r0, r1
+	if rf, ok := ret.Get(2).(func(context.Context, uint64) error); ok {
+		r2 = rf(ctx, bbnHeight)
+	} else {
+		r2 = ret.Error(2)
+	}
+
+	return r0, r1, r2
 }
 
 // BabylonStakerAddress provides a mock function with given fields: ctx, stakingTxHashHex

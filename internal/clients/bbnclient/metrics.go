@@ -40,8 +40,8 @@ func (b *bbnClientWithMetrics) GetLatestBlockNumber(ctx context.Context) (int64,
 	})
 }
 
-func (b *bbnClientWithMetrics) BTCHeightAfterSunset(ctx context.Context, bbnHeight uint64) (uint32, error) {
-	return b.bbn.BTCHeightAfterSunset(ctx, bbnHeight)
+func (b *bbnClientWithMetrics) BTCTipIfSunset(ctx context.Context, bbnHeight uint64) (height uint32, sunset bool, err error) {
+	return b.bbn.BTCTipIfSunset(ctx, bbnHeight)
 }
 
 func (b *bbnClientWithMetrics) GetChainID(ctx context.Context) (string, error) {

@@ -75,20 +75,24 @@ func (c *BBNClient) getStatus(ctx context.Context) (*ctypes.ResultStatus, error)
 	return status, nil
 }
 
-// BTCHeightAfterSunset returns zero while Babylon still processes finality events.
-func (c *BBNClient) BTCHeightAfterSunset(ctx context.Context, bbnHeight uint64) (uint32, error) {
+// BTCTipIfSunset returns the BTC tip height that Babylon sees at bbnHeight
+// if BTC staking has ended (MaxActiveFinalityProviders is zero).
+// sunset is false while Babylon still processes finality events.
+func (c *BBNClient) BTCTipIfSunset(ctx context.Context, bbnHeight uint64) (height uint32, sunset bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, c.cfg.Timeout)
 	defer cancel()
+
 	cc := client.Context{Client: c.queryClient.RPCClient, Height: int64(bbnHeight)}
 	params, err := finalitytypes.NewQueryClient(cc).Params(ctx, &finalitytypes.QueryParamsRequest{})
 	if err != nil || params.Params.MaxActiveFinalityProviders != 0 {
-		return 0, err
+		return 0, false, err
 	}
+
 	tip, err := btclctypes.NewQueryClient(cc).Tip(ctx, &btclctypes.QueryTipRequest{})
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
-	return tip.Header.GetHeight(), nil
+	return tip.Header.GetHeight(), true, nil
 }
 
 func (c *BBNClient) GetCheckpointParams(ctx context.Context) (*CheckpointParams, error) {
