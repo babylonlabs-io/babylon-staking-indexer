@@ -124,6 +124,8 @@ type DbInterface interface {
 	GetAllFinalityProviders(ctx context.Context) (
 		[]*model.FinalityProviderDetails, error,
 	)
+	DeactivateFinalityProviders(ctx context.Context) error
+	FindExpiringDelegations(ctx context.Context, btcHeight uint32, limit uint64) ([]model.BTCDelegationDetails, error)
 	/**
 	 * SaveBTCDelegationUnbondingCovenantSignature saves a BTC delegation
 	 * unbonding covenant signature to the database.
@@ -181,13 +183,7 @@ type DbInterface interface {
 	 * @return The expired delegations or an error
 	 */
 	FindExpiredDelegations(ctx context.Context, btcTipHeight, limit uint64) ([]model.TimeLockDocument, error)
-	/**
-	 * DeleteExpiredDelegation deletes an expired delegation.
-	 * @param ctx The context
-	 * @param id The ID of the expired delegation
-	 * @return An error if the operation failed
-	 */
-	DeleteExpiredDelegation(ctx context.Context, stakingTxHashHex string) error
+	DeleteExpiredDelegation(ctx context.Context, timer model.TimeLockDocument) error
 	/**
 	 * GetLastProcessedBbnHeight retrieves the last processed BBN height.
 	 * @param ctx The context

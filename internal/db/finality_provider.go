@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/babylonlabs-io/babylon-staking-indexer/internal/db/model"
+	bbntypes "github.com/babylonlabs-io/babylon/v4/x/btcstaking/types"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
 )
@@ -143,4 +144,11 @@ func (db *Database) GetAllFinalityProviders(
 	}
 
 	return finalityProviders, nil
+}
+
+func (db *Database) DeactivateFinalityProviders(ctx context.Context) error {
+	_, err := db.collection(model.FinalityProviderDetailsCollection).UpdateMany(ctx,
+		bson.M{"state": bbntypes.FinalityProviderStatus_FINALITY_PROVIDER_STATUS_ACTIVE.String()},
+		bson.M{"$set": bson.M{"state": bbntypes.FinalityProviderStatus_FINALITY_PROVIDER_STATUS_INACTIVE.String()}})
+	return err
 }

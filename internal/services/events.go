@@ -326,35 +326,6 @@ func (s *Service) validateBTCDelegationUnbondedEarlyEvent(ctx context.Context, e
 	return true, nil
 }
 
-func (s *Service) validateBTCDelegationExpiredEvent(ctx context.Context, event *bstypes.EventBTCDelegationExpired) (bool, error) {
-	// Check if the staking tx hash is present
-	if event.StakingTxHash == "" {
-		return false, fmt.Errorf("expired event missing staking tx hash")
-	}
-
-	// Validate the event state
-	if event.NewState != bstypes.BTCDelegationStatus_EXPIRED.String() {
-		return false, fmt.Errorf("invalid delegation state from Babylon when processing EventBTCDelegationExpired: expected EXPIRED, got %s", event.NewState)
-	}
-
-	// Fetch the current delegation state from the database
-	delegation, dbErr := s.db.GetBTCDelegationByStakingTxHash(ctx, event.StakingTxHash)
-	if dbErr != nil {
-		return false, fmt.Errorf("failed to get BTC delegation by staking tx hash: %w", dbErr)
-	}
-
-	// Check if the current state is qualified for the transition
-	if !slices.Contains(types.QualifiedStatesForExpired(), delegation.State) {
-		log.Ctx(ctx).Debug().
-			Str("stakingTxHashHex", event.StakingTxHash).
-			Stringer("currentState", delegation.State).
-			Msg("Ignoring EventBTCDelegationExpired because current state is not qualified for transition")
-		return false, nil
-	}
-
-	return true, nil
-}
-
 func sanitizeEvent(event abcitypes.Event) abcitypes.Event {
 	sanitizedAttrs := make([]abcitypes.EventAttribute, len(event.Attributes))
 	for i, attr := range event.Attributes {

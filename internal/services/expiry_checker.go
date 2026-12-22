@@ -2,13 +2,13 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/babylonlabs-io/babylon-staking-indexer/internal/db"
 	"github.com/babylonlabs-io/babylon-staking-indexer/internal/observability/metrics"
 	"github.com/babylonlabs-io/babylon-staking-indexer/internal/types"
 	"github.com/babylonlabs-io/babylon-staking-indexer/internal/utils/poller"
-	"github.com/rs/zerolog/log"
 )
 
 func (s *Service) StartExpiryChecker(ctx context.Context) {
@@ -26,62 +26,66 @@ func (s *Service) checkExpiry(ctx context.Context) error {
 	}
 	metrics.RecordBtcTipHeight(btcTip)
 
-	expiredDelegations, err := s.db.FindExpiredDelegations(ctx, btcTip, s.cfg.Poller.ExpiredDelegationsLimit)
+	// Run the timelocks also when the sunset check fails.
+	sunsetErr := s.reconcileSunset(ctx)
+	timelocksErr := s.processTimelocks(ctx, btcTip)
+
+	return errors.Join(sunsetErr, timelocksErr)
+}
+
+func (s *Service) reconcileSunset(ctx context.Context) error {
+	height, err := s.db.GetLastProcessedBbnHeight(ctx)
+	if err != nil || height <= 1 {
+		return err
+	}
+	// Allow the next BeginBlock to process any expiry events for this BTC tip.
+	tip, sunset, err := s.bbn.BTCTipIfSunset(ctx, height-1)
+	if err != nil || !sunset {
+		return err
+	}
+
+	if err := s.db.DeactivateFinalityProviders(ctx); err != nil {
+		return err
+	}
+	return s.expireActiveDelegations(ctx, tip)
+}
+
+func (s *Service) expireActiveDelegations(ctx context.Context, tip uint32) error {
+	stakes, err := s.db.FindExpiringDelegations(ctx, tip, s.cfg.Poller.ExpiredDelegationsLimit)
+	if err != nil {
+		return err
+	}
+	for i := range stakes {
+		stake := &stakes[i]
+		if err := s.expireDelegation(ctx, stake, db.WithBtcHeight(stake.EndHeight-stake.UnbondingTime)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) processTimelocks(ctx context.Context, btcTip uint64) error {
+	timers, err := s.db.FindExpiredDelegations(ctx, btcTip, s.cfg.Poller.ExpiredDelegationsLimit)
 	if err != nil {
 		return fmt.Errorf("failed to find expired delegations: %w", err)
 	}
-
-	log := log.Ctx(ctx)
-
-	if len(expiredDelegations) != 0 {
-		metrics.RecordExpiredDelegationsCount(len(expiredDelegations))
-	}
-	for _, tlDoc := range expiredDelegations {
-		delegation, err := s.db.GetBTCDelegationByStakingTxHash(ctx, tlDoc.StakingTxHashHex)
+	metrics.RecordExpiredDelegationsCount(len(timers))
+	for _, timer := range timers {
+		states, err := types.QualifiedStatesForWithdrawable(timer.DelegationSubState)
 		if err != nil {
-			return fmt.Errorf("failed to get BTC delegation by staking tx hash: %w", err)
+			return err
+		}
+		err = s.db.UpdateBTCDelegationState(ctx, timer.StakingTxHashHex, states, types.StateWithdrawable,
+			db.WithSubState(timer.DelegationSubState), db.WithBtcHeight(timer.ExpireHeight),
+			// A stale timer of a different path must not complete this delegation.
+			db.WithCurrentSubState(timer.DelegationSubState))
+		if err != nil && !db.IsNotFoundError(err) {
+			return fmt.Errorf("failed to mark %s withdrawable: %w", timer.StakingTxHashHex, err)
 		}
 
-		log.Debug().
-			Str("staking_tx", delegation.StakingTxHashHex).
-			Stringer("current_state", delegation.State).
-			Stringer("new_sub_state", tlDoc.DelegationSubState).
-			Uint32("expire_height", tlDoc.ExpireHeight).
-			Msg("checking if delegation is expired")
-
-		qualifiedStates, err := types.QualifiedStatesForWithdrawable(tlDoc.DelegationSubState)
-		if err != nil {
-			return fmt.Errorf("failed to get qualified states for withdrawable: %w", err)
-		}
-
-		stateUpdateErr := s.db.UpdateBTCDelegationState(
-			ctx,
-			delegation.StakingTxHashHex,
-			qualifiedStates,
-			types.StateWithdrawable,
-			db.WithSubState(tlDoc.DelegationSubState),
-			db.WithBtcHeight(tlDoc.ExpireHeight),
-		)
-		if stateUpdateErr != nil {
-			if db.IsNotFoundError(stateUpdateErr) {
-				log.Debug().
-					Str("staking_tx", delegation.StakingTxHashHex).
-					Msg("skip updating BTC delegation state to withdrawable as the state is not qualified")
-			} else {
-				log.Error().
-					Str("staking_tx", delegation.StakingTxHashHex).
-					Msg("failed to update BTC delegation state to withdrawable")
-				return fmt.Errorf("failed to update BTC delegation state to withdrawable: %w", err)
-			}
-		}
-
-		if err := s.db.DeleteExpiredDelegation(ctx, delegation.StakingTxHashHex); err != nil {
-			log.Error().
-				Str("staking_tx", delegation.StakingTxHashHex).
-				Msg("failed to delete expired delegation")
+		if err := s.db.DeleteExpiredDelegation(ctx, timer); err != nil {
 			return fmt.Errorf("failed to delete expired delegation: %w", err)
 		}
 	}
-
 	return nil
 }

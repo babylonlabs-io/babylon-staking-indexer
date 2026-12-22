@@ -130,9 +130,9 @@ func (d *DbWithMetrics) FindExpiredDelegations(ctx context.Context, btcTipHeight
 	return result, err
 }
 
-func (d *DbWithMetrics) DeleteExpiredDelegation(ctx context.Context, stakingTxHashHex string) error {
+func (d *DbWithMetrics) DeleteExpiredDelegation(ctx context.Context, timer model.TimeLockDocument) error {
 	return d.run("DeleteExpiredDelegation", func() error {
-		return d.db.DeleteExpiredDelegation(ctx, stakingTxHashHex)
+		return d.db.DeleteExpiredDelegation(ctx, timer)
 	})
 }
 
@@ -191,6 +191,20 @@ func (d *DbWithMetrics) GetAllFinalityProviders(
 	//nolint:errcheck
 	d.run("GetAllFinalityProviders", func() error {
 		result, err = d.db.GetAllFinalityProviders(ctx)
+		return err
+	})
+	return result, err
+}
+
+func (d *DbWithMetrics) DeactivateFinalityProviders(ctx context.Context) error {
+	return d.run("DeactivateFinalityProviders", func() error {
+		return d.db.DeactivateFinalityProviders(ctx)
+	})
+}
+
+func (d *DbWithMetrics) FindExpiringDelegations(ctx context.Context, btcHeight uint32, limit uint64) (result []model.BTCDelegationDetails, err error) {
+	err = d.run("FindExpiringDelegations", func() error {
+		result, err = d.db.FindExpiringDelegations(ctx, btcHeight, limit)
 		return err
 	})
 	return result, err
