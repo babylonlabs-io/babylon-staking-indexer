@@ -30,6 +30,8 @@ type updateOptions struct {
 	unbondingBTCTimestamp   *int64
 	unbondingStartHeight    *uint32
 	bbnEventType            *types.EventType
+	currentSubState         *types.DelegationSubState
+	alsoFrom                bson.M
 }
 
 type slashingTxInfo struct {
@@ -46,6 +48,20 @@ type withdrawalTxInfo struct {
 func WithSubState(subState types.DelegationSubState) UpdateOption {
 	return func(opts *updateOptions) {
 		opts.subState = &subState
+	}
+}
+
+// WithCurrentSubState permits the update only if the delegation has this sub-state.
+func WithCurrentSubState(subState types.DelegationSubState) UpdateOption {
+	return func(opts *updateOptions) {
+		opts.currentSubState = &subState
+	}
+}
+
+// WithAlsoFrom permits the update also from this state and sub-state.
+func WithAlsoFrom(state types.DelegationState, subState types.DelegationSubState) UpdateOption {
+	return func(opts *updateOptions) {
+		opts.alsoFrom = bson.M{"state": state, "sub_state": subState}
 	}
 }
 
@@ -168,11 +184,6 @@ func (db *Database) UpdateBTCDelegationState(
 		return fmt.Errorf("qualified previous states array cannot be empty")
 	}
 
-	qualifiedStateStrs := make([]string, len(qualifiedPreviousStates))
-	for i, state := range qualifiedPreviousStates {
-		qualifiedStateStrs[i] = state.String()
-	}
-
 	options := &updateOptions{}
 	for _, opt := range opts {
 		opt(options)
@@ -182,10 +193,17 @@ func (db *Database) UpdateBTCDelegationState(
 		State: newState,
 	}
 
-	filter := bson.M{
-		"_id":   stakingTxHash,
-		"state": bson.M{"$in": qualifiedStateStrs},
+	previous := bson.M{"state": bson.M{"$in": qualifiedPreviousStates}}
+	if options.currentSubState != nil {
+		previous["sub_state"] = *options.currentSubState
 	}
+
+	allowed := bson.A{previous}
+	if options.alsoFrom != nil {
+		allowed = append(allowed, options.alsoFrom)
+	}
+
+	filter := bson.M{"_id": stakingTxHash, "$or": allowed}
 
 	updateFields := bson.M{
 		"state": newState.String(),

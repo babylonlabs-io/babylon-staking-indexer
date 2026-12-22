@@ -81,6 +81,24 @@ func TestFinalityProvider(t *testing.T) {
 			foundFP, err := testDB.GetFinalityProviderByBtcPk(ctx, fp.BtcPk)
 			require.NoError(t, err)
 			assert.Equal(t, newState.String(), foundFP.State)
+
+			err = testDB.DeactivateFinalityProviders(ctx)
+			require.NoError(t, err)
+
+			foundFP, err = testDB.GetFinalityProviderByBtcPk(ctx, fp.BtcPk)
+			require.NoError(t, err)
+			assert.Equal(t, bbntypes.FinalityProviderStatus_FINALITY_PROVIDER_STATUS_INACTIVE.String(), foundFP.State)
+
+			slashed := bbntypes.FinalityProviderStatus_FINALITY_PROVIDER_STATUS_SLASHED.String()
+			err = testDB.UpdateFinalityProviderState(ctx, fp.BtcPk, slashed)
+			require.NoError(t, err)
+
+			err = testDB.DeactivateFinalityProviders(ctx)
+			require.NoError(t, err)
+
+			foundFP, err = testDB.GetFinalityProviderByBtcPk(ctx, fp.BtcPk)
+			require.NoError(t, err)
+			assert.Equal(t, slashed, foundFP.State)
 		})
 		t.Run("details", func(t *testing.T) {
 			// no fields to update - no error

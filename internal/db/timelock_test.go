@@ -59,7 +59,7 @@ func TestTimeLock(t *testing.T) {
 	})
 	t.Run("delete", func(t *testing.T) {
 		// first check deletion of non existing delegation
-		err := testDB.DeleteExpiredDelegation(ctx, randomStakingTxHashHex(t))
+		err := testDB.DeleteExpiredDelegation(ctx, model.TimeLockDocument{StakingTxHashHex: randomStakingTxHashHex(t)})
 		assert.Error(t, err)
 
 		// main path
@@ -68,15 +68,22 @@ func TestTimeLock(t *testing.T) {
 			ExpireHeight:       10,
 			DelegationSubState: types.SubStateTimelock,
 		}
-		err = testDB.SaveNewTimeLockExpire(ctx, doc.StakingTxHashHex, doc.ExpireHeight, doc.DelegationSubState)
+		defer resetDatabase(t)
+
+		early := doc
+		early.DelegationSubState = types.SubStateEarlyUnbonding
+
+		for _, timer := range []model.TimeLockDocument{early, doc, doc} {
+			err = testDB.SaveNewTimeLockExpire(ctx, timer.StakingTxHashHex, timer.ExpireHeight, timer.DelegationSubState)
+			require.NoError(t, err)
+		}
+
+		err = testDB.DeleteExpiredDelegation(ctx, doc)
 		require.NoError(t, err)
 
-		err = testDB.DeleteExpiredDelegation(ctx, doc.StakingTxHashHex)
+		docs, err := testDB.FindExpiredDelegations(ctx, uint64(doc.ExpireHeight), 10)
 		require.NoError(t, err)
-
-		docs, err := testDB.FindExpiredDelegations(ctx, uint64(doc.ExpireHeight+1), 1)
-		require.NoError(t, err)
-		require.Empty(t, docs)
+		require.Equal(t, []model.TimeLockDocument{early}, docs)
 	})
 }
 
